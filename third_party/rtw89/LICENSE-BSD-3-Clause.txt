@@ -1,0 +1,31 @@
+The register sequences, register tables, file layouts and packet formats in crates/frankini-radio/src
+(wifi.rs, fwdl.rs, fwelem.rs, mac.rs, phy.rs, rfk.rs, rfk_table.rs, rx.rs, tx.rs, txpwr.rs, dig.rs, cfo.rs, vif.rs, monitor.rs, stick/rtw8851b.rs)
+follow Realtek's rtw89 driver for Linux (drivers/net/wireless/realtek/rtw89, files usb.c, rtw8851bu.c,
+rtw8851b.c, rtw8851b_rfk.c, rtw8851b_rfk_table.c, mac.c, fw.c, efuse.c, core.c, phy.c, coex.c, cam.c,
+mac80211.c and their headers, among them txrx.h, phy.h, reg.h, cam.h), which is licensed
+"GPL-2.0 OR BSD-3-Clause". They are used under the BSD-3-Clause licence, whose text follows.
+
+Copyright (c) 2019-2025 Realtek Corporation
+
+Redistribution and use in source and binary forms, with or without modification, are permitted
+provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions
+   and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of
+   conditions and the following disclaimer in the documentation and/or other materials provided
+   with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to
+   endorse or promote products derived from this software without specific prior written
+   permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

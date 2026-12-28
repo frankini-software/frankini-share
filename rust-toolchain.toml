@@ -1,0 +1,5 @@
+# The Rust this repository is built, checked and tested with, here and in its CI.
+[toolchain]
+channel = "1.99.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

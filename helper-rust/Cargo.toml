@@ -1,0 +1,75 @@
+[package]
+name = "frankini-share-core"
+version = "0.1.0"
+edition = "2021"
+rust-version.workspace = true
+description = "Fraŋkini Share's core: transport discovery, protocols and radios"
+authors.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+
+[features]
+# A simulated phone (`quickshare::receiver::testing`), for the tests of crates that drive this library. Never in a
+# shipped build.
+test-support = []
+
+[dependencies]
+aes = "0.9.3"
+cbc = { version = "0.2.1", features = ["alloc"] }
+getrandom = "0.4.3"
+hmac = "0.13.0"
+if-addrs = "0.15.0"
+mdns-sd = "0.21.6"
+p256 = { version = "0.14.0", features = ["ecdh"] }
+prost = "0.14.4"
+prost-types = "0.14.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11.1"
+socket2 = { version = "0.6.5", features = ["all"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "time", "sync", "macros", "io-util", "fs", "signal"] }
+unicode-segmentation = "1.13.3"
+# AirDrop's protocol (Owly, MIT, at a fixed commit) and the radio service's protocol and pipe client (without the
+# service's own machine code).
+owly-airdrop = { git = "https://github.com/t4t5/owly", rev = "6f2e8ea99aed0687558d78a1dd49154ab3a5fa76", features = ["mdns"] }
+frankini-share-radio = { path = "../radio-service", default-features = false }
+# AirDrop's receiver, sender and wake advertisement (MPL-2.0), without the radio side the radio service runs.
+frankini-airdrop = { path = "../crates/frankini-airdrop", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = [
+    "Devices_Bluetooth",
+    "Devices_Enumeration",
+    "Devices_Radios",
+    "Devices_Bluetooth_Advertisement",
+    "Devices_Bluetooth_GenericAttributeProfile",
+    "Devices_Bluetooth_Rfcomm",
+    "Devices_WiFiDirect",
+    "Foundation",
+    "Foundation_Collections",
+    "Networking_Sockets",
+    "Security_Credentials",
+    "Storage_Streams",
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_NetworkManagement_WiFi",
+    "Win32_Networking_WinSock",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_WinRT",
+] }
+
+[dev-dependencies]
+# The radio service's machine without a stick, for the tests of the stick's Bluetooth and Wi-Fi.
+frankini-share-radio = { path = "../radio-service", default-features = false, features = ["fake"] }
+tempfile = "3"
+tokio = { version = "1.54.1", features = ["test-util"] }
+
+[build-dependencies]
+prost-build = "0.14.4"
+prost-types = "0.14.4"
+protox = "0.10.0"

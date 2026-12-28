@@ -1,0 +1,91 @@
+[package]
+name = "frankini-share-radio"
+version = "0.1.0"
+edition = "2021"
+rust-version.workspace = true
+description = "Fraŋkini Share's radio service: owns the USB radios, AWDL and awdl0, and answers its clients over a local named pipe"
+authors.workspace = true
+license = "MPL-2.0"
+publish.workspace = true
+
+# The library holds the protocol, the state of the sticks and the pipe on both sides, so that the app and the core
+# speak to the service with the same types; the binary is the service itself.
+[lib]
+name = "frankini_share_radio"
+path = "src/lib.rs"
+
+[[bin]]
+name = "frankini-share-radio"
+path = "src/main.rs"
+required-features = ["system"]
+
+# `system`: the real machine (SetupAPI, Wintun, the AWDL worker with the stick driver). The app and the core use the
+# library for the protocol and the pipe only, without it.
+[features]
+default = ["system"]
+system = ["dep:frankini-radio", "dep:frankini-airdrop", "dep:owly-awdl", "dep:wintun", "dep:libloading", "dep:tracing"]
+# `fake`: the machine without a stick (`fake.rs`) and `console --fake`, for developing the app and for the tests of the
+# crates that use this library. Off by default; a release build refuses it (lib.rs).
+fake = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "macros", "signal"] }
+sha1 = "0.11"
+# The protocol's binary fields.
+base64 = "0.23"
+# The hashes of the files the AWDL interface is installed from (awdl0.rs).
+sha2 = "0.11"
+# The Wi-Fi passphrase crossing the worker's link, wiped when dropped.
+zeroize = "1"
+# The worker's DHCP exchange id.
+getrandom = "0.4"
+
+[target.'cfg(windows)'.dependencies]
+# The stick driver and the AWDL layer (MPL-2.0), used by the AWDL worker; the broker uses the driver only to switch a
+# stick out of its driver-CD mode.
+frankini-radio = { path = "../crates/frankini-radio", optional = true }
+frankini-airdrop = { path = "../crates/frankini-airdrop", optional = true }
+owly-awdl = { git = "https://github.com/t4t5/owly", rev = "6f2e8ea99aed0687558d78a1dd49154ab3a5fa76", features = ["driver"], optional = true }
+wintun = { version = "0.5", optional = true }
+libloading = { version = "0.8", optional = true }
+# The AWDL layer's own log (owly-awdl, frankini-airdrop), forwarded by the worker to the broker's log.
+tracing = { version = "0.1", optional = true }
+windows = { version = "0.62.2", features = [
+    "Win32_Devices_Bluetooth",
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Properties",
+    "Win32_Devices_Usb",
+    "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_NetworkManagement_WindowsFirewall",
+    "Win32_Networking_NetworkListManager",
+    "Win32_Networking_WinSock",
+    "Win32_Security_Cryptography",
+    "Win32_Security_Cryptography_Catalog",
+    "Win32_Security_Cryptography_Sip",
+    "Win32_System_Environment",
+    "Win32_System_Registry",
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_JobObjects",
+    "Win32_System_Ole",
+    "Win32_System_SystemInformation",
+    "Win32_System_Variant",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Pipes",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_Services",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+ring = "0.17"
+tempfile = "3"
+tokio = { version = "1.54.1", features = ["test-util"] }

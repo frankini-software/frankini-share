@@ -1,0 +1,9 @@
+# -----------------------------------------------
+# Copyright (c) 2026 Frankini
+# SPDX-License-Identifier: MPL-2.0
+# -----------------------------------------------
+
+# Seeed XIAO ESP32-C5: everything that belongs to this board and not to the firmware. The USB Serial/JTAG link to the
+# PC is the chip's own; the console (UART0, sdkconfig.defaults) is on the board's D6 (TX) and D7 (RX) pins.
+CONFIG_IDF_TARGET="esp32c5"
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y

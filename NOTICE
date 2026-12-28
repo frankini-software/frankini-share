@@ -1,0 +1,65 @@
+Fraŋkini Share, open-source engine
+Copyright (c) 2026 Frankini di Franchini Diego (frankini.com)
+
+"Frankini" is the trade name of Frankini di Franchini Diego (frankini.com). The source files' headers,
+"Copyright (c) 2026 Frankini", name the same copyright holder.
+
+Licensed under the Mozilla Public License 2.0 (LICENSE): helper-rust (the core library: Quick Share, AirDrop,
+transfers, the inbox, the capability probe), radio-service (the radio service, its pipe protocol
+and client), crates/frankini-radio (the USB sticks' and the ESP32 board's driver), crates/frankini-airdrop (AWDL and
+AirDrop) and firmware/esp32 (the ESP32 radio firmware). Each source file says so by its SPDX-License-Identifier line.
+
+The Fraŋkini Share app, which uses this engine, is proprietary and is not part of this repository.
+
+"Fraŋkini" and "Frankini" are trademarks of Frankini (unregistered). They and the logo (assets/logo.png) are not
+covered by the Mozilla Public License: see the trademark policy, https://frankini.com/policies/trademark
+
+This product includes material from other projects, used under their own licences. The material is kept in the
+third_party/ folder with each project's licence text and a record of where it came from (third_party/README.md).
+
+1. Nearby (https://github.com/google/nearby)
+   Copyright Google LLC (the files carry the years 2020 and 2023).
+   Licensed under the Apache License, Version 2.0: third_party/google-nearby/LICENSE
+   Included: Protocol Buffers definitions (offline_wire_formats.proto, wire_format.proto,
+   sharing_enums.proto). Files are unmodified.
+
+2. UKEY2 (https://github.com/google/ukey2)
+   Copyright 2020 Google LLC
+   Licensed under the Apache License, Version 2.0: third_party/google-ukey2/LICENSE
+   Included: Protocol Buffers definitions (ukey.proto, securegcm.proto, securemessage.proto,
+   device_to_device_messages.proto). Files are unmodified.
+
+3. rtw89, Realtek's Wi-Fi driver for Linux (drivers/net/wireless/realtek/rtw89)
+   Copyright (c) 2019-2025 Realtek Corporation
+   Licensed GPL-2.0 OR BSD-3-Clause; used under BSD-3-Clause: third_party/rtw89/LICENSE-BSD-3-Clause.txt
+   Used: register sequences, file layouts and packet formats of the RTL8851B, rewritten in Rust in the
+   USB stick's driver (crates/frankini-radio). No file of it is included.
+
+4. rtw88, Realtek's 802.11ac driver for Linux (drivers/net/wireless/realtek/rtw88)
+   Copyright (c) 2018-2019 Realtek Corporation
+   Licensed GPL-2.0 OR BSD-3-Clause; used under BSD-3-Clause: third_party/rtw88/LICENSE-BSD-3-Clause.txt
+   Used: register sequences, register tables, file layouts and packet formats of the RTL8822B, rewritten in
+   Rust in the USB stick's driver (crates/frankini-radio/src/rtw88). No file of it is included.
+
+5. Realtek firmware for the RTL8851B Wi-Fi, the RTL8851BU Bluetooth and the RTL8822B Wi-Fi (from linux-firmware)
+   Copyright (c) 2010, Realtek Semiconductor Corporation
+   Redistributable without modification: third_party/realtek-firmware/LICENCE.rtlwifi_firmware.txt
+   Included unmodified: third_party/realtek-firmware/ (loaded into the stick's chip, never run on the PC).
+
+6. Owly (https://github.com/t4t5/owly), crate owly-airdrop, commit 6f2e8ea99aed0687558d78a1dd49154ab3a5fa76
+   Copyright (c) the Owly contributors, MIT License: third_party/owly-airdrop/LICENSE
+   Included, modified: the crate's source in third_party/owly-airdrop/ (used in place of the Git dependency through
+   [patch] in Cargo.toml); each change is marked "Frankini" in the source and listed in third_party/README.md.
+   The other Owly crates (owly-awdl) are used unmodified from Owly's repository as a Cargo dependency.
+
+7. ESP-IDF (https://github.com/espressif/esp-idf), Apache License 2.0: used to build firmware/esp32, not included.
+   A built firmware image also carries Espressif's Wi-Fi libraries, under Espressif's own licence.
+
+Reference material (no code or text taken):
+ - NearDrop's protocol documentation (https://github.com/grishka/NearDrop), public domain (The Unlicense).
+ - The UKEY2 specification (https://github.com/google/ukey2), Apache License 2.0.
+
+Rust libraries linked into the programs keep their own licences, which are those of the crates listed in Cargo.lock.
+
+"Quick Share" and "AirDrop" are names used by their owners and are mentioned only to say what this software is meant
+to interoperate with. This project is not affiliated with, endorsed by or sponsored by Google, Samsung or Apple.

@@ -1,0 +1,21 @@
+# The open-source engine of Fraŋkini Share (MPL-2.0): the core library, the radio service and the drivers.
+[workspace]
+resolver = "2"
+members = ["helper-rust", "radio-service", "crates/frankini-radio", "crates/frankini-airdrop"]
+# Vendored code is built through [patch] below.
+exclude = ["third_party"]
+
+[workspace.package]
+authors = ["Frankini di Franchini Diego (frankini.com)"]
+# The oldest Rust the engine builds with.
+rust-version = "1.89"
+publish = false
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
+
+# Owly's owly-airdrop with Frankini's change (third_party/README.md says what and why).
+[patch."https://github.com/t4t5/owly"]
+owly-airdrop = { path = "third_party/owly-airdrop" }

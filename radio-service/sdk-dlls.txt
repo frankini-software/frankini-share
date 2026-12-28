@@ -1,0 +1,15 @@
+# -----------------------------------------------
+# Copyright (c) 2026 Frankini
+# SPDX-License-Identifier: MPL-2.0
+# -----------------------------------------------
+# The Windows App SDK's DLLs the app's title bar loads, beside the app (its manifest declares their classes). The one
+# list read by the radio service's updater (the progress window's copy of the app gets them), and by the app's build
+# and the installer's (its files and components). One file name per line; lines
+# starting with # are comments.
+Microsoft.UI.Windowing.dll
+Microsoft.UI.Windowing.Core.dll
+Microsoft.UI.Input.dll
+Microsoft.Internal.FrameworkUdk.dll
+CoreMessagingXP.dll
+marshal.dll
+Microsoft.UI.Composition.OSSupport.dll

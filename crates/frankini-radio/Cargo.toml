@@ -1,0 +1,39 @@
+# Realtek USB sticks driven from user space through WinUSB: Wi-Fi as a raw 802.11 radio (RTL8851BU, RTL8812BU),
+# Bluetooth as an LE radio (RTL8851BU). MPL-2.0 (LICENSE in this folder); the files that follow Realtek's rtw89 or
+# rtw88 say so and keep its BSD-3-Clause notice (third_party/rtw89/ and third_party/rtw88/LICENSE-BSD-3-Clause.txt).
+[package]
+name = "frankini-radio"
+version = "0.1.0"
+edition = "2021"
+rust-version.workspace = true
+description = "Fraŋkini Share's user-space driver for RTL8851BU and RTL8812BU USB sticks (WinUSB) and the ESP32 radio board"
+authors.workspace = true
+license = "MPL-2.0"
+publish = false
+
+[dependencies]
+nusb = "0.2.9"
+sha2 = "0.11"
+# WPA2-Personal in `wlan` (RustCrypto, MIT OR Apache-2.0): the PSK, the PTK and the MIC, the key wrap, CCMP.
+aes = "0.9"
+aes-kw = "0.3"
+ccm = "0.6"
+hmac = "0.13"
+pbkdf2 = "0.13"
+sha1 = "0.11"
+zeroize = { version = "1", features = ["derive"] }
+# The station's nonces on the stick (MIT OR Apache-2.0).
+getrandom = "0.4"
+# WPA3-Personal (RustCrypto, Apache-2.0 OR MIT): SAE over NIST P-256 (group 19) with RFC 9380's simplified SWU for
+# hash-to-element, HKDF for H2E, AES-CMAC for AKM 8's MIC and BIP-CMAC-128.
+p256 = { version = "0.14", default-features = false, features = ["arithmetic", "hash2curve"] }
+primeorder = "0.14"
+hkdf = "0.13"
+cmac = "0.8"
+# The Wi-Fi bring-up's steps and their durations, for whoever collects the log (MIT).
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+
+[target.'cfg(windows)'.dependencies]
+# Ejecting the stick's driver CD (storage IOCTLs on the CD-ROM volume); the ESP32 board's serial port (SetupAPI, the
+# configuration manager, the port's settings, overlapped I/O events).
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Ioctl", "Win32_System_IO", "Win32_Security", "Win32_Devices_Communication", "Win32_Devices_DeviceAndDriverInstallation", "Win32_System_Threading"] }

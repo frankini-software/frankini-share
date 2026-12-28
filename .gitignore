@@ -1,0 +1,8 @@
+# Build output (Cargo, ESP-IDF).
+/target/
+/firmware/esp32/build/
+
+# Keys never belong here.
+*.key
+*.pem
+*.pfx

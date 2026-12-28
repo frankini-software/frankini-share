@@ -1,0 +1,51 @@
+# -----------------------------------------------
+# Copyright (c) 2026 Frankini
+# SPDX-License-Identifier: MPL-2.0
+# -----------------------------------------------
+
+# Builds and tests the engine on every push and pull request, and builds the ESP32 firmware. The runners have no
+# Bluetooth, no USB radio and no radio service; the tests that need them return early there.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    name: Rust (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust (the version rust-toolchain.toml names)
+        run: rustup toolchain install --no-self-update
+      - name: Format
+        run: cargo fmt --all --check
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Build
+        run: cargo build --workspace --locked
+      - name: Test
+        run: cargo test --workspace --locked
+
+  firmware:
+    name: ESP32 firmware (ESP-IDF v5.5)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: espressif/esp-idf-ci-action@e6f5c74232b1ccd4c97ed641f1e48553853f1fd5 # v1.2.0
+        with:
+          esp_idf_version: v5.5
+          target: esp32c5
+          path: firmware/esp32
