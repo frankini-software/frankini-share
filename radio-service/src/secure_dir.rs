@@ -56,12 +56,14 @@ pub const SHARED_SDDL: &str = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200
 /// One entry of an access list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Entry {
-    /// Allows `sid` (SDDL text) the rights `mask`; `inherit_only` when it applies only to what is made inside.
+    /// Allows `sid` (SDDL text) the rights `mask`; `inherit_only` when it applies only to what is made inside. An entry
+    /// with a condition (a callback one, `XA` in SDDL) is judged as if the condition always held: it never gives more.
+    /// Windows adds such an entry, to read and run, to the folder a package registered with an external location names.
     Allow { sid: String, mask: u32, inherit_only: bool },
     /// Denies someone: never a reason to distrust a folder.
     Deny,
-    /// Any other kind (object, callback, compound, an unknown one), by its type number: what it grants is not judged
-    /// here, so it is not trusted.
+    /// Any other kind (object, compound, an unknown one), by its type number: what it grants is not judged here, so it is
+    /// not trusted.
     Other(u8),
 }
 
@@ -693,6 +695,8 @@ mod imp {
 
     const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
     const ACCESS_DENIED_ACE_TYPE: u8 = 1;
+    /// An access-allowed entry with a condition after its SID; the mask and the SID are where the plain one has them.
+    const ACCESS_ALLOWED_CALLBACK_ACE_TYPE: u8 = 9;
     const INHERIT_ONLY_ACE: u8 = 0x08;
 
     fn wide(path: &Path) -> Vec<u16> {
@@ -927,8 +931,9 @@ mod imp {
                 // SAFETY: every ACE starts with its header.
                 let header = unsafe { *(ace as *const ACE_HEADER) };
                 entries.push(match header.AceType {
-                    ACCESS_ALLOWED_ACE_TYPE => {
-                        // SAFETY: an access-allowed ACE; its mask and its SID, which starts at SidStart.
+                    ACCESS_ALLOWED_ACE_TYPE | ACCESS_ALLOWED_CALLBACK_ACE_TYPE => {
+                        // SAFETY: an access-allowed ACE, with a condition or without; its mask and its SID, which starts
+                        // at SidStart.
                         let (mask, sid) = unsafe {
                             let allowed = ace as *mut ACCESS_ALLOWED_ACE;
                             ((*allowed).Mask, PSID(std::ptr::addr_of_mut!((*allowed).SidStart).cast()))
@@ -1182,8 +1187,8 @@ mod tests {
 
     #[test]
     fn an_entry_of_a_kind_not_understood_is_not_trusted() {
-        // An object ACE (5) or a callback ACE (9) may grant anyone anything: not judged here, so refused.
-        for kind in [5u8, 9, 11, 0x20] {
+        // An object ACE, plain (5) or with a condition (11), may grant anyone anything: not judged here, so refused.
+        for kind in [5u8, 11, 0x20] {
             let mut other = good();
             other.entries.push(Entry::Other(kind));
             assert_eq!(verdict(&other), Err(format!("its access list has an entry of type {kind}")));
@@ -1445,6 +1450,42 @@ mod tests {
         junction(&base.join("link"), &target);
         assert!(prepare_install_folder(&base.join("link"), false).is_err());
         remove(&base.join("link")).unwrap();
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    /// The list Windows leaves on a program's folder once a package registered with it as its external location names
+    /// it: an entry with a condition and one for the package, both to read and run. The folder stays trusted; the same
+    /// entry with a right to change it does not, whatever its condition.
+    #[cfg(windows)]
+    #[test]
+    fn the_entries_windows_adds_for_a_registered_package_are_judged_by_their_rights() {
+        let base = std::env::temp_dir().join(format!("frankini-secure-package-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let me = crate::pipe::current_user_sid().unwrap();
+        let package = "S-1-15-3-1024-1-2-3-4-5-6-7-8";
+        let judged = |rights: &str| {
+            let sddl = format!(
+                "O:{me}D:(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;{me})(A;OICI;0x1200a9;;;{package})\
+                 (XA;OICI;{rights};;;BU;(WIN://SYSAPPID Contains \"Frankini.Share_ye5bmehqp1cmc\"))"
+            );
+            let opened = imp::Opened::open(&base).unwrap().unwrap();
+            opened.secure(&sddl).unwrap();
+            let mut found = opened.inspect().unwrap();
+            // This test is not SYSTEM: its own ownership and entry are taken for SYSTEM's.
+            found.owner = "S-1-5-18".into();
+            found.entries.retain(|entry| !matches!(entry, Entry::Allow { sid, .. } if *sid == me));
+            found
+        };
+        let read = judged("0x1200a9");
+        assert!(read.entries.contains(&allow("S-1-5-32-545", 0x1200a9)), "{:?}", read.entries);
+        assert!(!read.entries.iter().any(|entry| matches!(entry, Entry::Other(_))));
+        assert_eq!(program_verdict(ProgramPart::Folder, &read), Ok(()));
+        assert!(
+            verdict(&Inspection { protected: true, ..read }).is_err(),
+            "the service's own folder: nobody else at all"
+        );
+        assert!(program_verdict(ProgramPart::Folder, &judged("0x1301bf")).is_err());
         std::fs::remove_dir_all(&base).unwrap();
     }
 

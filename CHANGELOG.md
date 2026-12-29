@@ -4,6 +4,17 @@
 
 What changed in each release of Fraŋkini Share's engine. The newest release comes first.
 
+## 0.1.0.2
+
+- The core's programs and tests load Windows' Wi-Fi library at its first use instead of at their start, so they run on
+  editions without it (Windows Server without the wireless feature), where joining a phone's hotspot answers that the
+  library is missing. A program that embeds the core does the same with the linker options of `helper-rust/build.rs`.
+
+## 0.1.0.1
+
+- `frankini-share-radio` accepts a program whose folder has an access entry with a condition, as Windows adds when a package
+  names that folder as its external location. The entry is judged by the rights it gives (`secure_dir`).
+
 ## 0.1.0.0
 
 First public release. The [README](README.md#status) says, function by function, what works and what is being tested.

@@ -103,7 +103,7 @@ mod platform {
     use std::thread::sleep;
     use std::time::{Duration, Instant};
 
-    use windows::core::{GUID, HSTRING, PCWSTR};
+    use windows::core::{w, GUID, HSTRING, PCWSTR};
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::NetworkManagement::IpHelper::{
         ConvertInterfaceGuidToLuid, FreeMibTable, GetUnicastIpAddressTable, MIB_UNICASTIPADDRESS_TABLE,
@@ -117,6 +117,7 @@ mod platform {
         WLAN_NOTIFICATION_SOURCE_ACM,
     };
     use windows::Win32::Networking::WinSock::{IpDadStatePreferred, AF_INET};
+    use windows::Win32::System::LibraryLoader::{LoadLibraryExW, LOAD_LIBRARY_SEARCH_SYSTEM32};
 
     use super::{profile_xml, ADDRESS_TIME, CONNECT_TIME, PROFILE};
 
@@ -133,12 +134,22 @@ mod platform {
     /// way, which takes nearly 3 s by itself: asking more often would never let one finish.
     const ASK_AGAIN: Duration = Duration::from_secs(6);
 
+    /// Whether Windows' Wi-Fi library is there: the program loads it at its first call only (build.rs), which must
+    /// not be made without it. Every call goes through a [`Client`]. Once loaded it stays.
+    fn has_wifi_library() -> bool {
+        // SAFETY: a NUL-terminated name, looked for in Windows' own folder alone.
+        unsafe { LoadLibraryExW(w!("wlanapi.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32) }.is_ok()
+    }
+
     /// A WLAN client handle, closed when dropped, and the channel its notifications go to while it listens. The channel
     /// is freed only after the handle is closed, which ends the notifications.
     struct Client(HANDLE, Option<Box<mpsc::Sender<Notice>>>);
 
     impl Client {
         fn open() -> Result<Self, String> {
+            if !has_wifi_library() {
+                return Err("this Windows has no Wi-Fi library".into());
+            }
             let mut version = 0u32;
             let mut handle = HANDLE::default();
             let status = unsafe { WlanOpenHandle(2, None, &mut version, &mut handle) };

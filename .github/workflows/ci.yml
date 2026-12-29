@@ -34,8 +34,15 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Build
         run: cargo build --workspace --locked
+      # Every test runs even when one fails, and each failure is an annotation of the run, readable without signing in.
       - name: Test
-        run: cargo test --workspace --locked
+        shell: bash
+        run: |
+          set +e
+          cargo test --workspace --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/test.log"
+          code=${PIPESTATUS[0]}
+          grep -E '^test .* FAILED$|panicked at|exit code: |^error: ' "$RUNNER_TEMP/test.log" | head -n 10 | sed 's/^/::error::/'
+          exit $code
 
   firmware:
     name: ESP32 firmware (ESP-IDF v5.5)

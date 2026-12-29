@@ -28,6 +28,16 @@ const ZERO_COPY: [&str; 4] = [
     ".location.nearby.connections.PayloadTransferFrame.PayloadChunk",
 ];
 
+/// Windows' Wi-Fi library is loaded at its first use, not with the program: an edition without it (Windows Server
+/// without its wireless feature) would not start the program at all. `quickshare/hotspot.rs` looks for it first.
+fn load_wifi_when_used() {
+    let target = |name: &str| env::var(name).unwrap_or_default();
+    if target("CARGO_CFG_TARGET_OS") == "windows" && target("CARGO_CFG_TARGET_ENV") == "msvc" {
+        println!("cargo:rustc-link-arg=/DELAYLOAD:wlanapi.dll");
+        println!("cargo:rustc-link-arg=delayimp.lib");
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-changed=build.rs");
     for root in INCLUDE_ROOTS {
@@ -46,5 +56,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // read from, instead of each layer copying the chunk into a vector of its own.
         .bytes(ZERO_COPY)
         .compile_fds(descriptors)?;
+    load_wifi_when_used();
     Ok(())
 }
