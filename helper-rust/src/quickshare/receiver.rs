@@ -1359,7 +1359,7 @@ fn release_off_air<A>(
         ble::OnAir::Yes => {
             off_air.observe(true, now);
         }
-        ble::OnAir::No(why) => {
+        ble::OnAir::No { why, .. } => {
             if off_air.observe(false, now) {
                 // The old one is released first, so that it cannot get in the way of the new one.
                 *advertisement = None;
@@ -1367,6 +1367,30 @@ fn release_off_air<A>(
                 say(updates, format!("{what} went off the air ({why}); starting it again"));
             }
         }
+    }
+}
+
+/// How long the radio must have been back before anything is started on it again: an adapter being reset still counts as
+/// present for a moment after what ran on it ended.
+const RADIO_SETTLES: Duration = Duration::from_secs(3);
+
+/// Whether the radio can be used, from what each round sees. What ran on a radio that went away does not come back with
+/// it, and Windows does not say so for all of it: the classic service has no status at all, and the GATT form can go on
+/// being reported as started. So one sign that the radio went away counts for everything on it.
+#[derive(Debug, Default)]
+struct RadioWatch {
+    gone_at: Option<tokio::time::Instant>,
+}
+
+impl RadioWatch {
+    /// Takes one look (`gone`: a sign that the radio went away, or is away). Answers whether it can be used.
+    fn observe(&mut self, gone: bool, now: tokio::time::Instant) -> bool {
+        if gone {
+            self.gone_at = Some(now);
+        } else if self.gone_at.is_some_and(|at| now.saturating_duration_since(at) >= RADIO_SETTLES) {
+            self.gone_at = None;
+        }
+        self.gone_at.is_none()
     }
 }
 
@@ -1397,6 +1421,7 @@ struct Radio {
     advertiser_off_air: OffAir,
     gatt_off_air: OffAir,
     adapter: AdapterPresence,
+    watch: RadioWatch,
 }
 
 impl Radio {
@@ -1427,7 +1452,48 @@ impl Radio {
             advertiser_off_air: OffAir::default(),
             gatt_off_air: OffAir::default(),
             adapter: AdapterPresence::default(),
+            watch: RadioWatch::default(),
         }
+    }
+
+    /// Why the radio is known to have gone away, from its state now and from what Windows said of the advertisements;
+    /// none when nothing says so.
+    fn gone(&self, found: &ble::Adapter) -> Option<String> {
+        if matches!(found, ble::Adapter::Absent) {
+            return Some("no adapter".into());
+        }
+        match ble::radio() {
+            ble::Radio::Off => return Some("switched off".into()),
+            ble::Radio::Disabled => return Some("held off by the computer".into()),
+            ble::Radio::NoAdapter => return Some("no adapter".into()),
+            ble::Radio::On | ble::Radio::Unknown(_) => {}
+        }
+        let said = self.advertiser.iter().map(ble::Advertiser::on_air);
+        let said =
+            said.chain([&self.gatt, &self.connectable].into_iter().flatten().map(ble::ConnectableAdvertiser::on_air));
+        said.into_iter().find_map(|on_air| match on_air {
+            ble::OnAir::No { why, radio_gone: true } => Some(why),
+            _ => None,
+        })
+    }
+
+    /// Lets go everything that ran on the computer's own radio; answers whether there was anything. What was waiting to
+    /// be tried again is tried at once when the radio is back.
+    fn release(&mut self) -> bool {
+        let running =
+            self.service.is_some() || self.advertiser.is_some() || self.gatt.is_some() || self.connectable.is_some();
+        self.service = None;
+        self.advertiser = None;
+        self.gatt = None;
+        self.connectable = None;
+        for retry in
+            [&mut self.service_retry, &mut self.advertiser_retry, &mut self.gatt_retry, &mut self.connectable_retry]
+        {
+            retry.started();
+        }
+        self.advertiser_off_air = OffAir::default();
+        self.gatt_off_air = OffAir::default();
+        running
     }
 
     /// Whether Bluetooth is wanted now. It may not be on the air yet: the radio can be switched off, and is
@@ -1438,15 +1504,23 @@ impl Radio {
     }
 
     /// Brings Bluetooth in line with the plan: starts what is wanted and is not running (also after the system
-    /// stopped it, or Bluetooth was switched on later), and stops what is not wanted.
+    /// stopped it, or Bluetooth was switched on later), and stops what is not wanted. Once the radio went away,
+    /// everything is started anew when it is back.
     async fn tune(&mut self, other_service: Option<&str>, updates: &Updates) {
         let plan = plan(self.mode, other_service.is_some());
         let now = tokio::time::Instant::now();
         // The computer's own adapter, asked once a round: what needs it is tried only while it is there.
         let found = ble::adapter().await;
         let no_adapter = self.adapter.observe(&found, now);
+        let gone = self.gone(&found);
+        let usable = self.watch.observe(gone.is_some(), now);
+        if let Some(why) = gone {
+            if self.release() {
+                say(updates, format!("the Bluetooth radio went away ({why}); all of it starts again once it is back"));
+            }
+        }
         let adapter = match &found {
-            ble::Adapter::Present(info) => Some(*info),
+            ble::Adapter::Present(info) if usable => Some(*info),
             _ => None,
         };
 
@@ -2434,6 +2508,19 @@ mod adapter_tests {
     }
 
     #[test]
+    fn a_radio_that_went_away_is_used_again_once_it_has_been_back_for_a_while() {
+        let mut watch = RadioWatch::default();
+        let start = Instant::now();
+        assert!(watch.observe(false, start), "never away");
+        assert!(!watch.observe(true, start));
+        assert!(!watch.observe(false, start + RADIO_SETTLES / 2), "back a moment ago");
+        assert!(!watch.observe(true, start + RADIO_SETTLES), "away again: the wait begins again");
+        assert!(!watch.observe(false, start + RADIO_SETTLES + RADIO_SETTLES / 2));
+        assert!(watch.observe(false, start + RADIO_SETTLES * 2));
+        assert!(watch.observe(false, start + RADIO_SETTLES * 9), "and stays so");
+    }
+
+    #[test]
     fn an_advertisement_off_the_air_for_a_moment_is_left_running() {
         let mut off_air = OffAir::default();
         let start = Instant::now();
@@ -2447,7 +2534,8 @@ mod adapter_tests {
     #[test]
     fn an_advertisement_off_the_air_is_released_once_and_reported_with_why() {
         let (updates, mut lines) = mpsc::channel(8);
-        let off = || Some(ble::OnAir::No("status Aborted; last change Aborted, error RadioNotAvailable".into()));
+        let why = "status Aborted; last change Aborted, error OtherError".to_string();
+        let off = || Some(ble::OnAir::No { why: why.clone(), radio_gone: false });
         let look = |advertisement: &ble::OnAir| advertisement.clone();
         let mut advertisement = off();
         let mut off_air = OffAir::default();
@@ -2468,10 +2556,7 @@ mod adapter_tests {
         );
         assert!(advertisement.is_none());
         let Ok(Update::Log(line)) = lines.try_recv() else { panic!("nothing was reported") };
-        assert!(
-            line.contains("the GATT advertisement went off the air") && line.contains("RadioNotAvailable"),
-            "{line}"
-        );
+        assert!(line.contains("the GATT advertisement went off the air") && line.contains("OtherError"), "{line}");
 
         // Nothing to look at until it is started again, and nothing more is said.
         release_off_air(

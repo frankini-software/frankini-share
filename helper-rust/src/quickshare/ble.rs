@@ -289,8 +289,12 @@ fn service_data(uuid: u16, data: &[u8]) -> Vec<u8> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OnAir {
     Yes,
-    /// Off the air, with what Windows said about it, for the log.
-    No(String),
+    /// Off the air, with what Windows said about it, for the log. `radio_gone`: because the radio went away (switched
+    /// off, or its adapter reset or taken out), and with it everything else that was running on it.
+    No {
+        why: String,
+        radio_gone: bool,
+    },
 }
 
 /// What Windows says about a started advertisement, from its status now, read from the object (whether that status
@@ -298,28 +302,40 @@ pub enum OnAir {
 /// with its event, if any. The status decides: the event is delivered on another thread, so the one from a start
 /// (Aborted and then Started again, seen with the GATT form) can arrive after the status already moved on. Only the
 /// event carries the error, so it says why.
-pub fn judge(status: Result<(bool, String), String>, last_change: Option<&str>) -> OnAir {
+pub fn judge(status: Result<(bool, String), String>, last_change: Option<&Change>) -> OnAir {
     let changed =
-        last_change.map_or_else(|| "no change reported".to_string(), |change| format!("last change {change}"));
+        last_change.map_or_else(|| "no change reported".to_string(), |change| format!("last change {}", change.said));
+    let radio_gone = last_change.is_some_and(|change| change.radio_gone);
     match status {
         Ok((true, _)) => OnAir::Yes,
-        Ok((false, status)) => OnAir::No(format!("status {status}; {changed}")),
-        Err(why) => OnAir::No(format!("the status could not be read: {why}; {changed}")),
+        Ok((false, status)) => OnAir::No { why: format!("status {status}; {changed}"), radio_gone },
+        Err(why) => OnAir::No { why: format!("the status could not be read: {why}; {changed}"), radio_gone },
     }
+}
+
+/// A status change of an advertisement as Windows reported it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Change {
+    /// The status and the error, for the log.
+    pub said: String,
+    /// Whether the error is that the radio is not available.
+    pub radio_gone: bool,
 }
 
 /// The last status change Windows reported for an advertisement, kept by its status-changed handler.
 #[cfg(windows)]
 #[derive(Clone, Default)]
-struct LastChange(std::sync::Arc<std::sync::Mutex<Option<String>>>);
+struct LastChange(std::sync::Arc<std::sync::Mutex<Option<Change>>>);
 
 #[cfg(windows)]
 impl LastChange {
-    fn record(&self, change: String) {
+    fn record(&self, status: impl std::fmt::Debug, error: windows::Devices::Bluetooth::BluetoothError) {
+        let radio_gone = error == windows::Devices::Bluetooth::BluetoothError::RadioNotAvailable;
+        let change = Change { said: format!("{status:?}, error {error:?}"), radio_gone };
         *self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(change);
     }
 
-    fn get(&self) -> Option<String> {
+    fn get(&self) -> Option<Change> {
         self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
     }
 }
@@ -347,11 +363,11 @@ impl Advertiser {
                 .Status()
                 .map(|status| (status == Status::Started, format!("{status:?}")))
                 .map_err(|error| error.to_string());
-            judge(status, self.last_change.get().as_deref())
+            judge(status, self.last_change.get().as_ref())
         }
         #[cfg(not(windows))]
         {
-            OnAir::No("Bluetooth is only implemented on Windows".into())
+            OnAir::No { why: "Bluetooth is only implemented on Windows".into(), radio_gone: false }
         }
     }
 }
@@ -513,7 +529,7 @@ pub async fn advertise(uuid: u16, data: &[u8], extended: bool) -> Result<Adverti
     let status_token = publisher.StatusChanged(&TypedEventHandler::new(
         move |_, args: windows::core::Ref<BluetoothLEAdvertisementPublisherStatusChangedEventArgs>| {
             if let Some(args) = args.as_ref() {
-                recorder.record(format!("{:?}, error {:?}", args.Status()?, args.Error()?));
+                recorder.record(args.Status()?, args.Error()?);
             }
             Ok(())
         },
@@ -578,11 +594,11 @@ impl ConnectableAdvertiser {
                     (on_air, format!("{status:?}"))
                 })
                 .map_err(|error| error.to_string());
-            judge(status, self.last_change.get().as_deref())
+            judge(status, self.last_change.get().as_ref())
         }
         #[cfg(not(windows))]
         {
-            OnAir::No("Bluetooth is only implemented on Windows".into())
+            OnAir::No { why: "Bluetooth is only implemented on Windows".into(), radio_gone: false }
         }
     }
 }
@@ -907,7 +923,7 @@ async fn advertise_service(
         move |_, args: windows::core::Ref<GattServiceProviderAdvertisementStatusChangedEventArgs>| {
             if let Some(args) = args.as_ref() {
                 let (status, error) = (args.Status()?, args.Error()?);
-                recorder.record(format!("{status:?}, error {error:?}"));
+                recorder.record(status, error);
                 let _ = reasons.send((status, error));
             }
             Ok(())
@@ -978,13 +994,19 @@ mod tests {
     #[test]
     fn the_status_decides_and_the_event_says_why() {
         // A late event from the start does not take a started advertisement off the air.
-        assert_eq!(judge(Ok((true, "Started".into())), Some("Aborted, error Success")), OnAir::Yes);
+        let change = |said: &str, radio_gone| Change { said: said.into(), radio_gone };
+        assert_eq!(judge(Ok((true, "Started".into())), Some(&change("Aborted, error Success", false))), OnAir::Yes);
         assert_eq!(
-            judge(Ok((false, "Aborted".into())), Some("Aborted, error RadioNotAvailable")),
-            OnAir::No("status Aborted; last change Aborted, error RadioNotAvailable".into())
+            judge(Ok((false, "Aborted".into())), Some(&change("Aborted, error RadioNotAvailable", true))),
+            OnAir::No { why: "status Aborted; last change Aborted, error RadioNotAvailable".into(), radio_gone: true }
         );
-        assert_eq!(judge(Ok((false, "Stopped".into())), None), OnAir::No("status Stopped; no change reported".into()));
-        assert!(matches!(judge(Err("gone".into()), None), OnAir::No(why) if why.contains("gone")));
+        assert_eq!(
+            judge(Ok((false, "Stopped".into())), None),
+            OnAir::No { why: "status Stopped; no change reported".into(), radio_gone: false }
+        );
+        assert!(
+            matches!(judge(Err("gone".into()), None), OnAir::No { why, radio_gone: false } if why.contains("gone"))
+        );
     }
 
     #[test]

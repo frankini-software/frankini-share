@@ -4,6 +4,13 @@
 
 What changed in each release of Fraŋkini Share's engine. The newest release comes first.
 
+## 0.1.0.3
+
+- Receiving: when the Bluetooth radio goes away (switched off, or its adapter reset), everything on it is started again once
+  it is back: the classic service, the GATT form and the Bluetooth LE advertisement. Only the last one was, and a phone
+  could stop finding the computer.
+- `quickshare::scan::Scanner::ended` says that a scan ended by itself, as with the radio, so that a new one can be started.
+
 ## 0.1.0.2
 
 - The core's programs and tests load Windows' Wi-Fi library at its first use instead of at their start, so they run on

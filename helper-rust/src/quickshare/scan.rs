@@ -244,6 +244,22 @@ pub struct Scanner {
     watcher: windows::Devices::Bluetooth::Advertisement::BluetoothLEAdvertisementWatcher,
 }
 
+impl Scanner {
+    /// Whether it has ended by itself, as when the radio was switched off or its adapter reset: it does not come back
+    /// with the radio, a new one is to be started.
+    pub fn ended(&self) -> bool {
+        #[cfg(windows)]
+        {
+            use windows::Devices::Bluetooth::Advertisement::BluetoothLEAdvertisementWatcherStatus as Status;
+            self.watcher.Status().map_or(true, |status| status == Status::Aborted || status == Status::Stopped)
+        }
+        #[cfg(not(windows))]
+        {
+            true
+        }
+    }
+}
+
 #[cfg(windows)]
 impl Drop for Scanner {
     fn drop(&mut self) {
